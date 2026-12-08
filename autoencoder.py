@@ -1,6 +1,8 @@
 import torch
 from torch import nn
+from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
+from torchvision.utils import save_image
 
 class Autoencoder(nn.Module):
     def __init__(self):
@@ -24,8 +26,24 @@ class Autoencoder(nn.Module):
 
 train_set = datasets.CIFAR10("data", train = True, download = True, transform=transforms.ToTensor())
 
-model = Autoencoder()
-x = torch.rand(64, 3, 32, 32)
-x_hat = model(x)
-print(x_hat.shape)
-print(x_hat.max().item(), x_hat.min().item())
+device = "cuda" if torch.cuda.is_available() else "cpu"
+model = Autoencoder().to(device)
+loss_fn = nn.MSELoss()
+optimizer = torch.optim.Adam(model.parameters(), lr = 1e-3)
+train_loader = DataLoader(train_set, batch_size = 64, shuffle = True)
+
+for epoch in range(5):
+    for x, label in train_loader:
+        x = x.to(device)
+        x_hat = model(x)
+        loss = loss_fn(x_hat, x)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        print(epoch, loss.item())
+
+with torch.no_grad():
+    x_hat = model(x)
+
+save_image(torch.cat([x[:8], x_hat[:8]]), "reconstruction.png", nrow = 8)
+torch.save(model.state_dict(), "autoencoder.pt")
