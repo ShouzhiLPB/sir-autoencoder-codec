@@ -1,3 +1,4 @@
+import math
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
@@ -25,12 +26,14 @@ class Autoencoder(nn.Module):
         return x_hat
 
 train_set = datasets.CIFAR10("data", train = True, download = True, transform=transforms.ToTensor())
+test_set = datasets.CIFAR10("data", train = False, download = True, transform=transforms.ToTensor())
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 model = Autoencoder().to(device)
 loss_fn = nn.MSELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr = 1e-3)
 train_loader = DataLoader(train_set, batch_size = 64, shuffle = True)
+test_loader = DataLoader(test_set, batch_size = 64, shuffle = True)
 
 for epoch in range(5):
     for x, label in train_loader:
@@ -40,10 +43,19 @@ for epoch in range(5):
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
-        print(epoch, loss.item())
 
 with torch.no_grad():
     x_hat = model(x)
 
 save_image(torch.cat([x[:8], x_hat[:8]]), "reconstruction.png", nrow = 8)
 torch.save(model.state_dict(), "autoencoder.pt")
+
+total = 0.0
+with torch.no_grad():
+    for x, labels in test_loader:
+        x = x.to(device)
+        total += loss_fn(model(x), x).item() * len(x)
+
+mse = total / len(test_set)
+psnr = 10 * math.log10(1 / mse)
+print("test MSE", mse, "PSNR", psnr)
