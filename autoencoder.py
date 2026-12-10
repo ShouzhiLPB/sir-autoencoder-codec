@@ -37,8 +37,8 @@ for c in [3, 6, 12, 24]:
     with torch.no_grad():
         x_hat = model(x)
 
-    save_image(torch.cat([x[:8], x_hat[:8]]), "results/reconstruction_c" + str(c) + ".png", nrow = 8)
-    torch.save(model.state_dict(), "results/autoencoder_c" + str(c) + ".pt")
+    save_image(torch.cat([x[:8], x_hat[:8]]), "results/baseline/reconstruction_c" + str(c) + ".png", nrow = 8)
+    torch.save(model.state_dict(), "results/baseline/autoencoder_c" + str(c) + ".pt")
 
     total = 0.0
     with torch.no_grad():
@@ -56,4 +56,4 @@ for c in [3, 6, 12, 24]:
 plt.plot(bpps, psnrs, marker = "o")
 plt.xlabel("bpp")
 plt.ylabel("PSNR (dB)")
-plt.savefig("results/rd_curve.png")
+plt.savefig("results/baseline/rd_curve.png")
