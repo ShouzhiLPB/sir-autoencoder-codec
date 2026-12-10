@@ -1,21 +1,20 @@
 # sir-autoencoder-codec
 Projet SIR 4TC – codec d'image à partir d'un autoencodeur (INSA Lyon)
 
+## Files
 
-## Fichiers
+- `model.py`: the autoencoder and the quantization function
+- `autoencoder.py`: experiment 1, we change the number of latent channels C (float32 latent)
+- `grid.py`: experiment 2, we change C and the number of bits (post-training quantization and quantization-aware training)
 
-- `model.py` : l'autoencodeur et la fonction de quantification
-- `autoencoder.py` : expérience 1, on change le nombre de canaux C (latent en float32)
-- `grid.py` : expérience 2, on change C et le nombre de bits (quantification après entraînement et entraînement avec quantification)
+## Results
 
-## Résultats
+- `results/baseline/`: experiment 1 (8 December), no sigmoid at the end of the encoder
+- `results/quantization/`: experiment 2 (10 December), with sigmoid
 
-- `results/baseline/` : expérience 1 (8 décembre), sans sigmoïde à la fin de l'encodeur
-- `results/quantization/` : expérience 2 (10 décembre), avec sigmoïde
+CIFAR-10, 5 epochs, Adam, lr = 1e-3, batch size 64. PSNR on the test set.
 
-CIFAR-10, 5 époques, Adam, lr = 1e-3, batch de 64. PSNR sur le jeu de test.
-
-## Lancer
+## Run
 
 ```
 python autoencoder.py
