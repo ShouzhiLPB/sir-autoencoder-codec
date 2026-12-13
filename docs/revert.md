@@ -1,0 +1,1 @@
+Ctrl+Shift+P → gõ "File: Revert File" → Enter, hoặc
