@@ -9,7 +9,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 from torchvision.utils import save_image
-from model import Autoencoder
+from models.conv import ConvAutoencoder
 
 # data: CIFAR-10, pixels between 0 and 1
 train_set = datasets.CIFAR10("data", train = True, download = True, transform=transforms.ToTensor())
@@ -26,7 +26,7 @@ psnrs = []
 # one model per value of C, same seed every time
 for c in [3, 6, 12, 24]:
     torch.manual_seed(0)
-    model = Autoencoder(c).to(device)
+    model = ConvAutoencoder(c).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr = 1e-3)
 
     # training: 5 epochs, MSE between the image and its reconstruction

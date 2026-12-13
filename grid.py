@@ -1,16 +1,24 @@
-# Experiment 2: quantization of the latent.
+# Experiment 2: quantization of the latent, for one model.
+#   python grid.py conv    convolutional autoencoder
+#   python grid.py vit     Vision Transformer autoencoder
 # For C = 3, 6, 12, 24 we compare:
-#   ptq = post-training quantization (one model, tested at 32, 16, 8, 4 bits)
+#   ptq = post-training quantization (one model, tested at 32, 16, 8, 4, 2, 1 bits)
 #   qat = quantization-aware training (one model per number of bits)
 # Results go to results/quantization/
 
+import sys
+import time
 import math
 import csv
 import torch
 import matplotlib.pyplot as plt
 from torch import nn
 from torchvision import datasets
-from model import Autoencoder
+from models.conv import ConvAutoencoder
+from models.vit import ViTAutoencoder
+
+arch = sys.argv[1] if len(sys.argv) > 1 else "conv"
+models = {"conv": ConvAutoencoder, "vit": ViTAutoencoder}
 
 # data: CIFAR-10, the whole set is loaded on the GPU to go faster
 train_set = datasets.CIFAR10(root = "data", train = True, download = True)
@@ -23,12 +31,15 @@ test_x = torch.tensor(test_set.data).permute(0, 3, 1, 2).float().div(255).to(dev
 
 rows = []
 
-# 4 values of C x 4 ways of training = 16 models
+# 4 values of C x 5 ways of training = 20 models
 for c in [3, 6, 12, 24]:
-    for train_bits in [None, 16, 8, 4]:
+    for train_bits in [None, 8, 4, 2, 1]:
+        start = time.time()
         torch.manual_seed(0)
-        model = Autoencoder(c, train_bits).to(device)
+        model = models[arch](c, train_bits).to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr = 1e-3)
+        n_params = sum(p.numel() for p in model.parameters())
+        print(arch, "C", c, "train bits", train_bits, "params", n_params)
 
         # training: 5 epochs, batches of 64 random images
         for epoch in range(5):
@@ -40,11 +51,13 @@ for c in [3, 6, 12, 24]:
                 optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
+            print("  epoch", epoch, "loss", loss.item())
 
-        # the model trained without quantization is tested at all 4 precisions, the others at their own
+        # the model trained without quantization is tested at all precisions and saved, the others at their own
         if train_bits is None:
-            test_list = [None, 16, 8, 4]
+            test_list = [None, 16, 8, 4, 2, 1]
             name = "ptq"
+            torch.save(model.state_dict(), "results/quantization/" + arch + "_c" + str(c) + ".pt")
         else:
             test_list = [train_bits]
             name = "qat"
@@ -67,11 +80,12 @@ for c in [3, 6, 12, 24]:
                 bits = test_bits
             # bitrate: c x 8 x 8 values of "bits" bits, for 32 x 32 pixels
             bpp = c * 8 * 8 * bits / (32 * 32)
-            print(c, name, bits, bpp, "test MSE", mse, "PSNR", psnr)
+            print(" ", name, bits, "bits", bpp, "bpp", "PSNR", round(psnr, 2))
             rows.append([c, name, bits, bpp, mse, psnr])
+        print("  time", round(time.time() - start), "s")
 
 # results table
-with open("results/quantization/grid.csv", "w", newline = "") as f:
+with open("results/quantization/grid_" + arch + ".csv", "w", newline = "") as f:
     writer = csv.writer(f)
     writer.writerow(["c", "method", "bits", "bpp", "mse", "psnr"])
     writer.writerows(rows)
@@ -86,6 +100,7 @@ for c in [3, 6, 12, 24]:
 plt.xscale("log", base = 2)
 plt.xlabel("bpp")
 plt.ylabel("PSNR (dB)")
+plt.title(arch)
 plt.legend()
 plt.grid(alpha = 0.3)
-plt.savefig("results/quantization/rd_grid.png")
+plt.savefig("results/quantization/rd_grid_" + arch + ".png")
