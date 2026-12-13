@@ -85,7 +85,8 @@ for c in [3, 6, 12, 24]:
         print("  time", round(time.time() - start), "s")
 
 # results table
-with open("results/quantization/grid_" + arch + ".csv", "w", newline = "") as f:
+#with open("results/quantization/grid_" + arch + ".csv", "w", newline = "") as f:
+with open("runs/grid_" + arch + ".csv", "w", newline = "") as f:
     writer = csv.writer(f)
     writer.writerow(["c", "method", "bits", "bpp", "mse", "psnr"])
     writer.writerows(rows)
@@ -103,4 +104,5 @@ plt.ylabel("PSNR (dB)")
 plt.title(arch)
 plt.legend()
 plt.grid(alpha = 0.3)
-plt.savefig("results/quantization/rd_grid_" + arch + ".png")
+#plt.savefig("results/quantization/rd_grid_" + arch + ".png")
+plt.savefig("runs/rd_grid_" + arch + ".png")
