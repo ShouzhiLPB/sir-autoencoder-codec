@@ -231,3 +231,4 @@ results/v2/logs/*.csv
 # to commit the chosen model and its calibration later, copy them into results/v2/selected/
 # and uncomment the next line (it cancels "*.pt" for this folder only):
 # !results/v2/selected/*.pt
+results/data_apercu*.png

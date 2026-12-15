@@ -1,11 +1,13 @@
 # Experiment 2: quantization of the latent, for one model.
-#   python grid.py conv    convolutional autoencoder
-#   python grid.py vit     Vision Transformer autoencoder
+#   python grid.py conv              convolutional autoencoder, Food-101 (200 x 200)
+#   python grid.py vit               Vision Transformer autoencoder, Food-101 (200 x 200)
+#   python grid.py conv cifar10      same, on CIFAR-10 (32 x 32)
 # For C = 3, 6, 12, 24 we compare:
 #   ptq = post-training quantization (one model, tested at 32, 16, 8, 4, 2, 1 bits)
 #   qat = quantization-aware training (one model per number of bits)
-# Results go to results/quantization/
+# Results go to results/<dataset>/quantization/
 
+import os
 import sys
 import time
 import math
@@ -13,21 +15,26 @@ import csv
 import torch
 import matplotlib.pyplot as plt
 from torch import nn
-from torchvision import datasets
 from models.conv import ConvAutoencoder
 from models.vit import ViTAutoencoder
+from data import get_loaders
 
 arch = sys.argv[1] if len(sys.argv) > 1 else "conv"
+dataset = sys.argv[2] if len(sys.argv) > 2 else "food101"
 models = {"conv": ConvAutoencoder, "vit": ViTAutoencoder}
 
-# data: CIFAR-10, the whole set is loaded on the GPU to go faster
-train_set = datasets.CIFAR10(root = "data", train = True, download = True)
-test_set = datasets.CIFAR10(root = "data", train = False, download = True)
+# data: pixels between 0 and 1 (see data.py)
+if dataset == "cifar10":
+    train_loader, val_loader, test_loader = get_loaders("cifar10", taille = None, patch = None, n_test = 10000, batch_size = 64)
+else:
+    # for a quicker test: get_loaders(dataset, batch_size = 64, n_train = 20000)
+    train_loader, val_loader, test_loader = get_loaders(dataset, batch_size = 64)
+
+out = "results/" + dataset + "/quantization/"
+os.makedirs(out, exist_ok = True)
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 loss_fn = nn.MSELoss()
-train_x = torch.tensor(train_set.data).permute(0, 3, 1, 2).float().div(255).to(device)
-test_x = torch.tensor(test_set.data).permute(0, 3, 1, 2).float().div(255).to(device)
 
 rows = []
 
@@ -41,11 +48,10 @@ for c in [3, 6, 12, 24]:
         n_params = sum(p.numel() for p in model.parameters())
         print(arch, "C", c, "train bits", train_bits, "params", n_params)
 
-        # training: 20 epochs, batches of 64 random images
+        # training: 20 epochs, batches of 64 images
         for epoch in range(20):
-            order = torch.randperm(len(train_x), device = device)
-            for i in range(0, len(train_x), 64):
-                x = train_x[order[i:i + 64]]
+            for x, label in train_loader:
+                x = x.to(device)
                 x_hat = model(x)
                 loss = loss_fn(x_hat, x)
                 optimizer.zero_grad()
@@ -57,7 +63,7 @@ for c in [3, 6, 12, 24]:
         if train_bits is None:
             test_list = [None, 16, 8, 4, 2, 1]
             name = "ptq"
-            torch.save(model.state_dict(), "results/quantization/" + arch + "_c" + str(c) + ".pt")
+            torch.save(model.state_dict(), out + arch + "_c" + str(c) + ".pt")
         else:
             test_list = [train_bits]
             name = "qat"
@@ -68,24 +74,25 @@ for c in [3, 6, 12, 24]:
 
             total = 0
             with torch.no_grad():
-                for i in range(0, len(test_x), 1000):
-                    x = test_x[i:i + 1000]
+                for x, label in test_loader:
+                    x = x.to(device)
                     total += loss_fn(model(x), x).item() * len(x)
 
-            mse = total / len(test_x)
+            mse = total / len(test_loader.dataset)
             psnr = 10 * math.log10(1 / mse)
             if test_bits is None:
                 bits = 32
             else:
                 bits = test_bits
-            # bitrate: c x 8 x 8 values of "bits" bits, for 32 x 32 pixels
-            bpp = c * 8 * 8 * bits / (32 * 32)
+            # bitrate: the encoder divides height and width by 4, so c x (H / 4) x (W / 4)
+            # values of "bits" bits for H x W pixels, that is c x bits / 16 whatever the image size
+            bpp = c * bits / 16
             print(" ", name, bits, "bits", bpp, "bpp", "PSNR", round(psnr, 2))
             rows.append([c, name, bits, bpp, mse, psnr])
         print("  time", round(time.time() - start), "s")
 
 # results table
-with open("results/quantization/grid_" + arch + ".csv", "w", newline = "") as f:
+with open(out + "grid_" + arch + ".csv", "w", newline = "") as f:
     writer = csv.writer(f)
     writer.writerow(["c", "method", "bits", "bpp", "mse", "psnr"])
     writer.writerows(rows)
@@ -100,7 +107,7 @@ for c in [3, 6, 12, 24]:
 plt.xscale("log", base = 2)
 plt.xlabel("bpp")
 plt.ylabel("PSNR (dB)")
-plt.title(arch)
+plt.title(arch + " " + dataset)
 plt.legend()
 plt.grid(alpha = 0.3)
-plt.savefig("results/quantization/rd_grid_" + arch + ".png")
+plt.savefig(out + "rd_grid_" + arch + ".png")
