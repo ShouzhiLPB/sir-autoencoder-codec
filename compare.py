@@ -1,20 +1,22 @@
-# Compare the models at equal bitrate.
-# Reads results/quantization/grid_conv.csv and grid_vit.csv (run grid.py first).
-# For each model, keeps the best PSNR reachable at each bitrate (all C, bits and ptq/qat mixed).
-# Result: results/quantization/rd_compare.png
-
 import os
 import csv
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from phase3 import common   # paths of the phase 3 results (results/v2/)
 
+folder = common.ROOT + "/eval"
+
+found = 0
 for arch in ["conv", "vit"]:
-    path = "results/quantization/grid_" + arch + ".csv"
+    path = folder + "/eval_summary_" + arch + ".csv"
     if not os.path.exists(path):
-        print("missing", path)
+        print("missing", path, "(run evaluate.py first)")
         continue
+    found += 1
     with open(path) as f:
         rows = [r for r in csv.DictReader(f)]
-    points = [(float(r["bpp"]), float(r["psnr"]), r) for r in rows]
+    points = [(float(r["bpp"]), float(r["psnr_mean"]), r) for r in rows]
 
     # best point at each bitrate
     top = {}
@@ -30,14 +32,18 @@ for arch in ["conv", "vit"]:
 
     print(arch)
     for bpp, psnr, r in best:
-        print(" ", bpp, "bpp", round(psnr, 2), "dB", "C", r["c"], r["method"], r["bits"], "bits")
+        print(" ", bpp, "bpp", round(psnr, 2), "+-", round(float(r["psnr_std"]), 2), "dB", "C", r["c"], r["method"], r["bits"], "bits")
 
     line = plt.plot([p[0] for p in best], [p[1] for p in best], marker = "o", label = arch)
     plt.scatter([p[0] for p in points], [p[1] for p in points], color = line[0].get_color(), alpha = 0.25, s = 12)
 
+if found == 0:
+    raise SystemExit("error: no file " + folder + "/eval_summary_<arch>.csv, run evaluate.py first")
+
 plt.xscale("log", base = 2)
 plt.xlabel("bpp")
-plt.ylabel("PSNR (dB)")
+plt.ylabel("PSNR (dB), mean over seeds")
 plt.legend()
 plt.grid(alpha = 0.3)
-plt.savefig("results/quantization/rd_compare.png")
+plt.savefig(folder + "/rd_compare.png")
+print("saved", folder + "/rd_compare.png")

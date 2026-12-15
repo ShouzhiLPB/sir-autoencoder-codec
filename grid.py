@@ -32,7 +32,7 @@ test_x = torch.tensor(test_set.data).permute(0, 3, 1, 2).float().div(255).to(dev
 rows = []
 
 # 4 values of C x 5 ways of training = 20 models
-for c in [3, 6, 12, 24]:
+for c in [3, 6, 12, 24]: 
     for train_bits in [None, 8, 4, 2, 1]:
         start = time.time()
         torch.manual_seed(0)
@@ -41,8 +41,8 @@ for c in [3, 6, 12, 24]:
         n_params = sum(p.numel() for p in model.parameters())
         print(arch, "C", c, "train bits", train_bits, "params", n_params)
 
-        # training: 5 epochs, batches of 64 random images
-        for epoch in range(5):
+        # training: 20 epochs, batches of 64 random images
+        for epoch in range(20):
             order = torch.randperm(len(train_x), device = device)
             for i in range(0, len(train_x), 64):
                 x = train_x[order[i:i + 64]]
