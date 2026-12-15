@@ -2,7 +2,7 @@
 __pycache__/
 *.py[codz]
 *$py.class
-runs/
+
 # C extensions
 *.so
 
@@ -223,3 +223,10 @@ __marimo__/
 .streamlit/secrets.toml
 data/
 *.pt
+
+# experiment 3 (v2): the .bin files of filesize.py (only the CSV files are committed)
+results/v2_30ep/
+results/v2/logs/*.csv
+# to commit the chosen model and its calibration later, copy them into results/v2/selected/
+# and uncomment the next line (it cancels "*.pt" for this folder only):
+# !results/v2/selected/*.pt
