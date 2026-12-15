@@ -1,24 +1,32 @@
 # Experiment 1: autoencoder without quantization (float32 latent).
 # One model for each C = 3, 6, 12, 24, then PSNR against bitrate.
-# Results go to results/baseline/
+#   python autoencoder.py            Food-101, images 200 x 200 (default)
+#   python autoencoder.py cifar10    CIFAR-10, images 32 x 32
+# Results go to results/<dataset>/baseline/
 
+import os
+import sys
 import math
 import torch
 import matplotlib.pyplot as plt
 from torch import nn
-from torch.utils.data import DataLoader
-from torchvision import datasets, transforms
 from torchvision.utils import save_image
 from models.conv import ConvAutoencoder
+from data import get_loaders
 
-# data: CIFAR-10, pixels between 0 and 1
-train_set = datasets.CIFAR10("data", train = True, download = True, transform=transforms.ToTensor())
-test_set = datasets.CIFAR10("data", train = False, download = True, transform=transforms.ToTensor())
+# data: pixels between 0 and 1 (see data.py)
+dataset = sys.argv[1] if len(sys.argv) > 1 else "food101"
+if dataset == "cifar10":
+    train_loader, val_loader, test_loader = get_loaders("cifar10", taille = None, patch = None, n_test = 10000, batch_size = 64)
+else:
+    # for a quicker test: get_loaders(dataset, batch_size = 64, n_train = 20000)
+    train_loader, val_loader, test_loader = get_loaders(dataset, batch_size = 64)
+
+out = "results/" + dataset + "/baseline/"
+os.makedirs(out, exist_ok = True)
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 loss_fn = nn.MSELoss()
-train_loader = DataLoader(train_set, batch_size = 64, shuffle = True)
-test_loader = DataLoader(test_set, batch_size = 64, shuffle = False)
 
 bpps = []
 psnrs = []
@@ -38,6 +46,7 @@ for c in [3, 6, 12, 24]:
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
+        print("  epoch", epoch, "loss", loss.item())
 
     # 8 test images and their reconstruction, always the same ones
     x, labels = next(iter(test_loader))
@@ -45,8 +54,8 @@ for c in [3, 6, 12, 24]:
     with torch.no_grad():
         x_hat = model(x)
 
-    save_image(torch.cat([x[:8], x_hat[:8]]), "results/baseline/reconstruction_c" + str(c) + ".png", nrow = 8)
-    torch.save(model.state_dict(), "results/baseline/autoencoder_c" + str(c) + ".pt")
+    save_image(torch.cat([x[:8], x_hat[:8]]), out + "reconstruction_c" + str(c) + ".png", nrow = 8)
+    torch.save(model.state_dict(), out + "autoencoder_c" + str(c) + ".pt")
 
     # mean MSE over the whole test set
     total = 0.0
@@ -55,10 +64,11 @@ for c in [3, 6, 12, 24]:
             x = x.to(device)
             total += loss_fn(model(x), x).item() * len(x)
 
-    mse = total / len(test_set)
+    mse = total / len(test_loader.dataset)
     psnr = 10 * math.log10(1 / mse)
-    # bitrate: c x 8 x 8 values of 32 bits, for 32 x 32 pixels
-    bpp = c * 8 * 8 * 32 / (32 * 32)
+    # bitrate: the encoder divides height and width by 4, so there are c x (H / 4) x (W / 4)
+    # values of 32 bits for H x W pixels, that is c x 32 / 16 whatever the image size
+    bpp = c * 32 / 16
     print("C", c, "bpp", bpp, "test MSE", mse, "PSNR", psnr)
     bpps.append(bpp)
     psnrs.append(psnr)
@@ -67,4 +77,4 @@ for c in [3, 6, 12, 24]:
 plt.plot(bpps, psnrs, marker = "o")
 plt.xlabel("bpp")
 plt.ylabel("PSNR (dB)")
-plt.savefig("results/baseline/rd_curve.png")
+plt.savefig(out + "rd_curve.png")
