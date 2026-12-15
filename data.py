@@ -34,7 +34,7 @@ def _charger(nom, split, tf, racine):
 
 
 def get_loaders(nom="food101", taille=200, patch=None, n_train=None, n_val=1000, n_test=5000,
-                batch_size=32, racine="data", graine=0, workers=8):
+                batch_size=32, racine="data", graine=0, workers=None):
     """
     Renvoie (train_loader, val_loader, test_loader).
 
@@ -43,6 +43,10 @@ def get_loaders(nom="food101", taille=200, patch=None, n_train=None, n_val=1000,
     patch   : côté du morceau pris au hasard à l'entraînement. None = image entière.
     n_train, n_val, n_test : nombre d'images utilisées. n_train=None = toutes les images restantes.
     """
+    # Windows : les workers relancent le script principal ; sans "if __name__ == '__main__'" dans
+    # le script, ça plante. Par défaut on n'en met donc pas sous Windows (plus lent mais sûr).
+    if workers is None:
+        workers = 0 if os.name == "nt" else 8
     base = [transforms.Resize(taille), transforms.CenterCrop(taille)] if taille else []
     tf_train = transforms.Compose(
         base + ([transforms.RandomCrop(patch)] if patch else [])
@@ -61,7 +65,7 @@ def get_loaders(nom="food101", taille=200, patch=None, n_train=None, n_val=1000,
     train_idx = ordre[n_val:] if n_train is None else ordre[n_val:n_val + n_train]
     test_idx = torch.randperm(len(test_set), generator=g).tolist()[:n_test]
 
-    kw = dict(num_workers=workers, pin_memory=torch.cuda.is_available())
+    kw = dict(num_workers=workers, pin_memory=torch.cuda.is_available(), persistent_workers=workers > 0)
     return (DataLoader(Subset(train_aug, train_idx), batch_size=batch_size, shuffle=True, **kw),
             DataLoader(Subset(train_eval, val_idx), batch_size=max(1, batch_size // 2), **kw),
             DataLoader(Subset(test_set, test_idx), batch_size=max(1, batch_size // 2), **kw))
