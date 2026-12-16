@@ -380,6 +380,8 @@ La colonne « sans arrondi » contient float32 (32 bits) et float16 (16 bits). E
 
 Comparaison graine par graine (même modèle float, même graine, même nombre de bits) : pour le **conv**, `qat` ≥ `ptq_calib` dans **les 48 cas**. Pour le **ViT**, `qat` < `ptq_calib` dans 7 cas sur 48 : 4 au ViT C = 24 à 8 et 4 bits (de −1,4 à −5,0 dB) et 3 cas négligeables à 8 bits (C = 3 et 6, au plus −0,11 dB).
 
+Jusqu'à 8 bits, la quantification ne coûte presque rien : float16 = float32, et 8 bits perd seulement 0,01 à 0,05 dB pour une taille divisée par 4. La calibration améliore le PTQ de +0,5 à +2,2 dB à 4 bits (+6,7 dB pour le ViT C = 24) et de +1,1 à +4,3 dB à 2 bits, mais n'apporte rien à 8 bits. Le QAT n'a aucun effet à 8 bits, apporte environ +1 dB à 4 bits pour le ViT, puis +2 à +8 dB à 2 bits et +5 à +10 dB à 1 bit, pour un écart-type entre graines de 0,05 à 0,5 dB. À débit égal, 4 bits est le meilleur compromis, et la configuration retenue est le ViT C = 12 en QAT 4 bits : 3 bpp, 30,87 dB, compression × 8.
+
 ### 9.4 Témoin : `floatft` contre `float32`
 
 `floatft` = modèle float + 5 epochs d'entraînement supplémentaires **sans** arrondi (même learning rate que le QAT). La dernière colonne rappelle le même écart lors du premier essai (30 epochs, learning rate constant, résultats dans `results/v2_30ep/`).
