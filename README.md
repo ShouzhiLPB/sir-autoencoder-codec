@@ -1,50 +1,57 @@
 # sir-autoencoder-codec
-Projet SIR 4TC – codec d'image à partir d'un autoencodeur (INSA Lyon)
 
-## Files
+Projet SIR 4TC, INSA Lyon. Image codec made with an autoencoder (PyTorch).
 
-- `models/quantize.py`: the quantization of the latent (shared by all models)
-- `models/conv.py`: convolutional autoencoder
-- `models/vit.py`: Vision Transformer autoencoder (4 x 4 patches on CIFAR-10, 8 x 8 patches on Food-101, 2 transformer layers in the encoder and 2 in the decoder)
-- `data.py`: data loading, Food-101 (200 x 200) or CIFAR-10
-- `autoencoder.py`: experiment 1, we change the number of latent channels C (float32 latent)
-- `grid.py`: experiment 2, we change C and the number of bits (post-training quantization and quantization-aware training), for one model
-- `phase3/`: experiment 3 (v2), see `phase3/experiment_phase3.md`. All its code, `run_all.sh`, the compatibility check and the report `phase3/rapport_phase_3.md`
-  - `phase3/tests/check_compat.py`: checks that the new quantization code gives exactly the same results as the old one
-- `phase4/food101.py`: experiment 4, Food-101 200 x 200 with the quantization of phase 3 (calibrated range, PTQ and QAT), compared with JPEG
-- `compare.py`: best PSNR of each model at each bitrate (reads the results of phase 3, `results/v2/eval/`)
-- `latent.py`: shows the 8 x 8 latent channels of a few test images, and the histogram of each channel with the calibration range
+## Where to look first
 
-Both models turn a 3 x 32 x 32 image into a c x 8 x 8 latent, so the bitrate is the same:
-bpp = c x 8 x 8 x bits / (32 x 32).
-
-## Run
-
-```
-python autoencoder.py
-python grid.py conv
-python grid.py vit
-python latent.py vit 12
-```
-
-`latent.py vit 12` needs the model saved by `grid.py` (`results/quantization/<model>_c<c>.pt`).
+1. `results/food101/phase4/rd_food101.png`: our models against JPEG on Food-101 (200 x 200 photos).
+2. `results/v2/eval/rd_best.png`: conv against ViT on CIFAR-10, best PSNR at each bpp.
+3. `phase3/rapport_phase_3.md`: full report on the quantization (in French).
 
 ## Results
 
-- `results/baseline/`: experiment 1 (8 December), no sigmoid at the end of the encoder
-- `results/quantization/`: experiment 2, one table and one plot per model (`grid_conv.csv`, `rd_grid_conv.png`, ...), and `rd_compare.png`
-- `results/latent/`: latent images
+CIFAR-10 (32 x 32), mean of 3 seeds:
 
-CIFAR-10, 5 epochs, Adam, lr = 1e-3, batch size 64. PSNR on the test set.
+- float32 to 8 bits: almost no loss. 8 bits is enough.
+- Rounding on the real range of each channel (calibration) instead of [0, 1] is better at 4 bits and less. Example, conv C = 12, 4 bits: 27.2 dB on [0, 1], 28.3 dB calibrated.
+- Training with the rounding (QAT) helps a lot at 2 and 1 bits, a little at 4 bits (+0.1 dB conv, +1 dB ViT).
+- At the same bpp, ViT is better than conv. But ViT has about 20 times more parameters.
+- Chosen setting for the next steps: C = 12, 4 bits, calibrated range, QAT (3 bpp).
 
-## Experiment 4: Food-101
+Food-101 (200 x 200), 10 epochs, one seed, compared with JPEG on the same 2000 test images:
+
+- Below 0.5 bpp our ViT is better than JPEG: 25.7 dB at 0.375 bpp, JPEG 23.3 dB.
+- Around 0.75 bpp it is the same as JPEG (28.7 dB, JPEG about 29 dB).
+- Above 1 bpp JPEG is clearly better: at 3 bpp we have 32.5 dB, JPEG has 36.7 dB already at 2.6 bpp. We have no entropy coding yet, JPEG has one.
+- Same results as on CIFAR-10: 8 bits costs nothing, calibration and QAT help at 4 and 2 bits.
+  Example, ViT C = 12, 2 bits: 17.2 dB on [0, 1], 21.2 dB calibrated, 29.0 dB with QAT.
+
+## Code
+
+- `models/`: the two models (`conv.py`, `vit.py`) and the rounding (`quantize.py`). Everything else uses them.
+- `data.py`: loads Food-101 or CIFAR-10.
+- `phase4/food101.py`: last experiment, Food-101 and JPEG.
+- `phase3/`: quantization study on CIFAR-10 (calibration, PTQ / QAT, real file size).
+- `autoencoder.py`, `grid.py`: first tries on CIFAR-10, kept for history. Their results are in `results/baseline/` and `results/quantization/`.
+
+Run from the repository root:
 
 ```
-python phase4/food101.py --quick     # a few hundred images, checks that everything runs
-python phase4/food101.py             # the whole run, several hours; can be stopped and started again
+python phase4/food101.py --quick
+python phase4/food101.py
+bash phase3/run_all.sh
 ```
 
-The first run downloads Food-101 (about 5 GB) into `data/`.
-On 200 x 200 images the latent is c x 50 x 50, so the bitrate is still bpp = c x bits / 16.
-Results in `results/food101/phase4/`: `results.csv`, `jpeg.csv`, `rd_food101.png` (our models against JPEG), `recon_<model>_c<c>.png`
-(rows: original, float, PTQ calibrated 4 bits, QAT 4 bits).
+## Folder structure: to do
+
+The structure is not clean yet. The names of the code folders and of the result folders do not match
+(`phase3/` writes to `results/v2/`, experiment 1 is in `results/baseline/`, experiment 2 in `results/quantization/`).
+We do not change it now because the Food-101 run is still writing its results.
+
+Plan, to agree in the team first:
+
+- one folder per experiment, with the same name for the code and for the results,
+  for example `exp3_quantization/` and `results/exp3/`, `exp4_food101/` and `results/exp4/`
+- `autoencoder.py`, `grid.py` and their results go to `archive/`
+- `compare.py` and `latent.py` go into the experiment folder they belong to
+- test runs (`--quick`) are not committed
